@@ -1,98 +1,157 @@
-<?php
-declare(strict_types=1);
+﻿<?php
 
-session_start();
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
 
 if (!empty($_SESSION['user_id'])) {
-    $target = (($_SESSION['role'] ?? 'support') === 'super') ? 'home.php' : 'inquiry.php';
-    header('Location: ' . $target);
+    header('Location: home.php');
     exit;
 }
 
 require_once __DIR__ . '/config/db.php';
 
-$error = '';
+$errorMessage = '';
+$usernameValue = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = trim($_POST['username'] ?? '');
-    $password = $_POST['password'] ?? '';
+    $usernameValue = trim((string) ($_POST['username'] ?? ''));
+    $passwordValue = (string) ($_POST['password'] ?? '');
 
-    if ($username === '' || $password === '') {
-        $error = 'Please enter both username and password.';
+    if ($usernameValue === '' || $passwordValue === '') {
+        $errorMessage = 'Please enter both username and password.';
     } else {
-        $stmt = $pdo->prepare('SELECT id, username, password_hash, role FROM users WHERE username = :username LIMIT 1');
-        $stmt->execute(['username' => $username]);
-        $user = $stmt->fetch();
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, username, password_hash, role
+                 FROM users
+                 WHERE username = :username
+                 LIMIT 1'
+            );
+            $stmt->execute([':username' => $usernameValue]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if ($user && password_verify($password, $user['password_hash'])) {
-            session_regenerate_id(true);
-            $role = ($user['role'] ?? 'support') === 'super' ? 'super' : 'support';
+            if ($user && password_verify($passwordValue, (string) ($user['password_hash'] ?? ''))) {
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = (int) $user['id'];
+                $_SESSION['username'] = (string) $user['username'];
+                $_SESSION['role'] = (string) ($user['role'] ?? 'support');
 
-            $_SESSION['user_id'] = (int) $user['id'];
-            $_SESSION['username'] = (string) $user['username'];
-            $_SESSION['role'] = $role;
+                header('Location: home.php');
+                exit;
+            }
 
-            header('Location: ' . ($role === 'super' ? 'home.php' : 'inquiry.php'));
-            exit;
+            $errorMessage = 'Invalid username or password.';
+        } catch (Throwable $e) {
+            error_log('login error: ' . $e->getMessage());
+            $errorMessage = 'Unable to sign in right now. Please try again.';
         }
-
-        $error = 'Invalid username or password.';
     }
 }
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign In - iwm_admin</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — IWM Admin</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      background-color: #f8f9fa;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+    }
+  </style>
 </head>
-<body class="bg-light d-flex align-items-center min-vh-100">
-  <div class="container">
-    <div class="row justify-content-center">
-      <div class="col-12 col-sm-8 col-md-5 col-lg-4">
-        <div class="card shadow-sm border-0">
-          <div class="card-body p-4">
-            <h1 class="h4 mb-3 text-center">Sign In</h1>
+<body>
+  <div class="card shadow-sm login-card">
+    <div class="card-body p-4">
+      <h1 class="h5 mb-1">IWM Admin</h1>
+      <p class="text-muted small mb-4">Sign in to your account</p>
 
-            <?php if ($error !== ''): ?>
-              <div class="alert alert-danger py-2" role="alert">
-                <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
-              </div>
-            <?php endif; ?>
+      <?php if ($errorMessage !== ''): ?>
+        <div class="alert alert-danger py-2 small" role="alert">
+          <?= htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8') ?>
+        </div>
+      <?php endif; ?>
 
-            <form method="POST" action="login.php" novalidate>
-              <div class="mb-3">
-                <label for="username" class="form-label">Username</label>
-                <input
-                  type="text"
-                  id="username"
-                  name="username"
-                  class="form-control"
-                  value="<?= htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                  required
-                  autofocus
-                />
-              </div>
+      <form method="post" action="login.php" novalidate>
+        <div class="mb-3">
+          <label for="usernameInput" class="form-label">Username</label>
+          <input
+            type="text"
+            class="form-control"
+            id="usernameInput"
+            name="username"
+            value="<?= htmlspecialchars($usernameValue, ENT_QUOTES, 'UTF-8') ?>"
+            placeholder="Enter username"
+            autocomplete="username"
+            required
+            autofocus
+          >
+        </div>
 
-              <div class="mb-3">
-                <label for="password" class="form-label">Password</label>
-                <input
-                  type="password"
-                  id="password"
-                  name="password"
-                  class="form-control"
-                  required
-                />
-              </div>
-
-              <button type="submit" class="btn btn-primary w-100">Login</button>
-            </form>
+        <div class="mb-3">
+          <label for="passwordInput" class="form-label">Password</label>
+          <div class="input-group">
+            <input
+              type="password"
+              class="form-control"
+              id="passwordInput"
+              name="password"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            >
+            <button
+              class="btn btn-outline-secondary"
+              type="button"
+              id="togglePasswordBtn"
+              aria-label="Show password"
+              aria-pressed="false"
+            >👁️</button>
           </div>
         </div>
-      </div>
+
+        <button type="submit" class="btn btn-primary w-100">Sign In</button>
+      </form>
     </div>
   </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    (function () {
+      const passwordInput = document.getElementById('passwordInput');
+      const toggleBtn = document.getElementById('togglePasswordBtn');
+      if (!passwordInput || !toggleBtn) return;
+
+      function setMasked() {
+        passwordInput.type = 'password';
+        toggleBtn.textContent = '👁️';
+        toggleBtn.setAttribute('aria-label', 'Show password');
+        toggleBtn.setAttribute('aria-pressed', 'false');
+      }
+
+      toggleBtn.addEventListener('click', function () {
+        const isHidden = passwordInput.type === 'password';
+        passwordInput.type = isHidden ? 'text' : 'password';
+        toggleBtn.textContent = isHidden ? '🙈' : '👁️';
+        toggleBtn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+        toggleBtn.setAttribute('aria-pressed', String(isHidden));
+      });
+
+      const form = passwordInput.closest('form');
+      if (form) {
+        form.addEventListener('submit', setMasked);
+      }
+    })();
+  </script>
 </body>
 </html>

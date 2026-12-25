@@ -38,17 +38,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_
     $fromDateTime = normalize_datetime_input($rawFrom, false);
     $toDateTime = normalize_datetime_input($rawTo, true);
 
+    $postedCsrf = (string) ($_POST['csrf_token'] ?? '');
+    $sessionCsrf = (string) ($_SESSION['csrf_token'] ?? '');
     $inquiryId = (int) ($_POST['inquiry_id'] ?? 0);
-    $subject = (string) ($_POST['subject'] ?? '');
-    $replyMessage = (string) ($_POST['reply_message'] ?? '');
-    $adminSender = (string) ($_SESSION['username'] ?? 'Admin');
 
-    $result = send_inquiry_reply($pdo, $inquiryId, $subject, $replyMessage, $adminSender);
-    if ($result['ok']) {
-        $flashSuccess = $result['message'];
+    if ($sessionCsrf === '' || !hash_equals($sessionCsrf, $postedCsrf)) {
+        $flashError = 'Invalid security token. Please refresh the page and try again.';
+        if ($inquiryId > 0) {
+            $activeReplyInquiry = get_inquiry_by_id($pdo, $inquiryId);
+        }
     } else {
-        $flashError = $result['message'];
-        $activeReplyInquiry = get_inquiry_by_id($pdo, $inquiryId);
+        $subject = (string) ($_POST['subject'] ?? '');
+        $replyMessage = (string) ($_POST['reply_message'] ?? '');
+        $adminSender = (string) ($_SESSION['username'] ?? 'Admin');
+
+        $result = send_inquiry_reply($pdo, $inquiryId, $subject, $replyMessage, $adminSender);
+        if ($result['ok']) {
+            $flashSuccess = $result['message'];
+        } else {
+            $flashError = $result['message'];
+            $activeReplyInquiry = get_inquiry_by_id($pdo, $inquiryId);
+        }
     }
 }
 
@@ -157,6 +167,7 @@ $modalReplyMessage = $hasFailedPostModal
     ? (string) ($_POST['reply_message'] ?? '')
     : '';
 
+$csrfToken = get_csrf_token();
 $pageTitle = 'Inquiry - iwm_admin';
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -389,7 +400,7 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="modal fade" id="replyMailModal" tabindex="-1" aria-labelledby="replyMailModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0 shadow">
+    <div class="modal-content border-0 shadow d-flex flex-column overflow-hidden">
       <div class="modal-header bg-primary text-white">
         <h2 class="modal-title h6 mb-0" id="replyMailModalLabel">
           Reply to <span id="modalRecipientName"><?= htmlspecialchars($modalDisplayName, ENT_QUOTES, 'UTF-8') ?></span>
@@ -398,9 +409,10 @@ require_once __DIR__ . '/includes/header.php';
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <form method="POST" action="<?= htmlspecialchars(build_inquiry_url($rawFrom, $rawTo, $searchQuery, $selectedSort, $selectedStatus), ENT_QUOTES, 'UTF-8') ?>">
-        <div class="modal-body">
+      <form method="POST" action="<?= htmlspecialchars(build_inquiry_url($rawFrom, $rawTo, $searchQuery, $selectedSort, $selectedStatus), ENT_QUOTES, 'UTF-8') ?>" class="d-flex flex-column flex-grow-1 overflow-hidden">
+        <div class="modal-body overflow-y-auto" style="max-height: calc(100vh - 13rem);">
           <input type="hidden" name="action" value="send_reply" />
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>" />
           <input type="hidden" id="modalInquiryId" name="inquiry_id" value="<?= $modalInquiryId ?>" />
           <input type="hidden" name="from" value="<?= htmlspecialchars($rawFrom, ENT_QUOTES, 'UTF-8') ?>" />
           <input type="hidden" name="to" value="<?= htmlspecialchars($rawTo, ENT_QUOTES, 'UTF-8') ?>" />

@@ -1,0 +1,2 @@
+config/mail_secret.php
+.env

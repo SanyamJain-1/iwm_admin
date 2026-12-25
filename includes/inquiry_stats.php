@@ -1,9 +1,10 @@
 ﻿<?php
 
-use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
+use PHPMailer\PHPMailer\PHPMailer;
 
 require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/../config/mail.php';
 
 function normalize_datetime_input(?string $raw, bool $isEndOfRange = false): ?string
 {
@@ -171,12 +172,32 @@ function send_inquiry_reply(
         return ['ok' => false, 'message' => 'Please write a reply message before sending.'];
     }
 
-    $baseConfig = require __DIR__ . '/../config/mail.php';
+    $baseConfig = function_exists('get_effective_mail_config')
+        ? get_effective_mail_config($pdo)
+        : (function_exists('get_static_mail_defaults') ? get_static_mail_defaults() : []);
+
+    if (!is_array($baseConfig)) {
+        $baseConfig = [];
+    }
+
     $config = array_merge($baseConfig, $mailOverrides);
 
     $fromEmail = trim((string) ($config['from_email'] ?? 'sanyam0021@gmail.com'));
-    $fromName = trim((string) ($config['from_name'] ?? 'iwm_admin Support'));
-    $recipientName = trim((string) ($inquiry['display_name'] ?? 'User'));
+    if ($fromEmail === '' || filter_var($fromEmail, FILTER_VALIDATE_EMAIL) === false) {
+        $fromEmail = 'sanyam0021@gmail.com';
+    }
+
+    $fromName = trim(preg_replace('/[\r\n]+/', ' ', (string) ($config['from_name'] ?? 'iwm_admin Support')) ?? 'iwm_admin Support');
+    if ($fromName === '') {
+        $fromName = 'iwm_admin Support';
+    }
+
+    $replyToEmail = trim((string) ($config['reply_to_email'] ?? ''));
+    if ($replyToEmail === '' || filter_var($replyToEmail, FILTER_VALIDATE_EMAIL) === false) {
+        $replyToEmail = $fromEmail;
+    }
+
+    $recipientName = trim(preg_replace('/[\r\n]+/', ' ', (string) ($inquiry['display_name'] ?? 'User')) ?? 'User');
     $safeAdmin = trim(preg_replace('/[\r\n]+/', ' ', $adminName) ?? 'Admin');
 
     $messageText = "Hello {$recipientName},\n\n"
@@ -187,20 +208,46 @@ function send_inquiry_reply(
         . "Regards,\n"
         . $safeAdmin;
 
+    $smtpHost = trim((string) ($config['smtp_host'] ?? 'smtp.gmail.com'));
+    if ($smtpHost === '') {
+        $smtpHost = 'smtp.gmail.com';
+    }
+
+    $smtpPort = (int) ($config['smtp_port'] ?? 587);
+    if ($smtpPort <= 0) {
+        $smtpPort = 587;
+    }
+
+    $smtpEncryption = strtolower(trim((string) ($config['smtp_encryption'] ?? 'tls')));
+    $smtpUsername = trim((string) ($config['smtp_username'] ?? ''));
+    if ($smtpUsername === '') {
+        $smtpUsername = $fromEmail;
+    }
+    $smtpPassword = (string) ($config['smtp_password'] ?? '');
+
+    if ($smtpUsername === '' || $smtpPassword === '') {
+        return [
+            'ok'      => false,
+            'message' => 'SMTP authentication requires both a username and a Google App Password in SMTP Settings.',
+        ];
+    }
+
     $mail = new PHPMailer(true);
 
     try {
         $mail->isSMTP();
-        $mail->Host       = (string) ($config['smtp_host'] ?? 'smtp.gmail.com');
-        $mail->SMTPAuth   = true;
-        $mail->Username   = (string) ($config['smtp_username'] ?? 'sanyam0021@gmail.com');
-        $mail->Password   = (string) ($config['smtp_password'] ?? '');
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = (int) ($config['smtp_port'] ?? 587);
+        $mail->Host       = $smtpHost;
+        $mail->Port       = $smtpPort;
         $mail->CharSet    = 'UTF-8';
+        $mail->SMTPAuth   = true;
+        $mail->Username   = $smtpUsername;
+        $mail->Password   = $smtpPassword;
+        $mail->SMTPSecure = ($smtpEncryption === 'ssl')
+            ? PHPMailer::ENCRYPTION_SMTPS
+            : PHPMailer::ENCRYPTION_STARTTLS;
 
         $mail->setFrom($fromEmail, $fromName);
-        $mail->addReplyTo($fromEmail, $fromName);
+        $mail->addReplyTo($replyToEmail, $fromName);
         $mail->addAddress($recipientEmail, $recipientName);
 
         $mail->isHTML(false);

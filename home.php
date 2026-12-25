@@ -1,8 +1,6 @@
-<?php
-declare(strict_types=1);
+﻿<?php
 
 require_once __DIR__ . '/includes/auth.php';
-require_login();
 require_super_user();
 
 require_once __DIR__ . '/config/db.php';
@@ -30,21 +28,24 @@ $stageTotals = get_funnel_stage_stats($pdo);
 $activeStageStats = get_stage_period_stats($pdo, $selectedStage);
 $usersList = get_recent_users_by_stage($pdo, $selectedStage, $selectedPeriod);
 
+$csrfToken = get_csrf_token();
 $pageTitle = 'Home - iwm_admin';
+$extraCss = ['assets/css/home.css'];
 $username = htmlspecialchars((string) ($_SESSION['username'] ?? 'Admin'), ENT_QUOTES, 'UTF-8');
 
 require_once __DIR__ . '/includes/header.php';
 ?>
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+<div class="page-header">
   <div>
-    <h1 class="h3 mb-1">Welcome, <?= $username ?>!</h1>
-    <p class="text-muted mb-0">
+    <h1 class="page-title">Welcome, <?= $username ?>!</h1>
+    <p class="page-subtitle">
       Track users across joined, registration started, and onboarding step stages.
-      <span id="liveSyncStatus" class="small text-success ms-2">Live updates active</span>
+      <span id="liveSyncStatus" class="sync-pill ms-2">Live updates active</span>
     </p>
   </div>
   <div class="d-flex flex-wrap align-items-center gap-2">
     <button type="button" id="refreshHomeBtn" class="btn btn-sm btn-outline-secondary">Refresh Now</button>
+    <a href="analytics.php?period=<?= urlencode($selectedPeriod) ?>" class="btn btn-sm btn-outline-primary">View Charts</a>
     <div class="btn-group" role="group" aria-label="Filter by period">
       <a href="home.php?stage=<?= urlencode($selectedStage) ?>&amp;period=all" class="btn btn-sm <?= $selectedPeriod === 'all' ? 'btn-primary' : 'btn-outline-primary' ?>">All</a>
       <a href="home.php?stage=<?= urlencode($selectedStage) ?>&amp;period=today" class="btn btn-sm <?= $selectedPeriod === 'today' ? 'btn-primary' : 'btn-outline-primary' ?>">Today</a>
@@ -56,32 +57,29 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="row g-3 mb-4">
   <div class="col-12 col-md-4">
-    <a href="home.php?stage=joined&amp;period=<?= urlencode($selectedPeriod) ?>" class="text-decoration-none">
-      <div class="card shadow-sm border-0 h-100 <?= $selectedStage === 'joined' ? 'border-start border-4 border-success' : '' ?>">
-        <div class="card-body">
-          <div class="text-muted small">Joined Users</div>
-          <div id="totalJoined" class="fs-3 fw-semibold text-dark mt-1"><?= number_format($stageTotals['joined']) ?></div>
-        </div>
+    <a href="home.php?stage=joined&amp;period=<?= urlencode($selectedPeriod) ?>" class="text-decoration-none d-block h-100">
+      <div class="stage-card stage-card--joined <?= $selectedStage === 'joined' ? 'is-selected' : '' ?>">
+        <span class="stage-pill stage-pill--joined">Stage 1</span>
+        <div class="stat-label">Joined Users</div>
+        <div id="totalJoined" class="stat-value"><?= number_format((int) $stageTotals['joined']) ?></div>
       </div>
     </a>
   </div>
   <div class="col-12 col-md-4">
-    <a href="home.php?stage=registered&amp;period=<?= urlencode($selectedPeriod) ?>" class="text-decoration-none">
-      <div class="card shadow-sm border-0 h-100 <?= $selectedStage === 'registered' ? 'border-start border-4 border-primary' : '' ?>">
-        <div class="card-body">
-          <div class="text-muted small">Started Registration</div>
-          <div id="totalRegistered" class="fs-3 fw-semibold text-dark mt-1"><?= number_format($stageTotals['registered']) ?></div>
-        </div>
+    <a href="home.php?stage=registered&amp;period=<?= urlencode($selectedPeriod) ?>" class="text-decoration-none d-block h-100">
+      <div class="stage-card stage-card--registered <?= $selectedStage === 'registered' ? 'is-selected' : '' ?>">
+        <span class="stage-pill stage-pill--registered">Stage 2</span>
+        <div class="stat-label">Started Registration</div>
+        <div id="totalRegistered" class="stat-value"><?= number_format((int) $stageTotals['registered']) ?></div>
       </div>
     </a>
   </div>
   <div class="col-12 col-md-4">
-    <a href="home.php?stage=onboarding&amp;period=<?= urlencode($selectedPeriod) ?>" class="text-decoration-none">
-      <div class="card shadow-sm border-0 h-100 <?= $selectedStage === 'onboarding' ? 'border-start border-4 border-warning' : '' ?>">
-        <div class="card-body">
-          <div class="text-muted small">On Onboarding Step</div>
-          <div id="totalOnboarding" class="fs-3 fw-semibold text-dark mt-1"><?= number_format($stageTotals['onboarding']) ?></div>
-        </div>
+    <a href="home.php?stage=onboarding&amp;period=<?= urlencode($selectedPeriod) ?>" class="text-decoration-none d-block h-100">
+      <div class="stage-card stage-card--onboarding <?= $selectedStage === 'onboarding' ? 'is-selected' : '' ?>">
+        <span class="stage-pill stage-pill--onboarding">Stage 3</span>
+        <div class="stat-label">On Onboarding Step</div>
+        <div id="totalOnboarding" class="stat-value"><?= number_format((int) $stageTotals['onboarding']) ?></div>
       </div>
     </a>
   </div>
@@ -89,75 +87,70 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="row g-3 mb-4">
   <div class="col-6 col-lg-3">
-    <div class="card shadow-sm border-0 h-100">
-      <div class="card-body">
-        <div class="text-muted small">Stage Total</div>
-        <div id="statStageTotal" class="fs-4 fw-semibold mt-1"><?= number_format($activeStageStats['total']) ?></div>
-      </div>
+    <div class="stat-card stat-card--total">
+      <div class="stat-label">Stage Total</div>
+      <div id="statStageTotal" class="stat-value"><?= number_format((int) $activeStageStats['total']) ?></div>
     </div>
   </div>
   <div class="col-6 col-lg-3">
-    <div class="card shadow-sm border-0 h-100">
-      <div class="card-body">
-        <div class="text-muted small">Today</div>
-        <div id="statToday" class="fs-4 fw-semibold mt-1"><?= number_format($activeStageStats['today']) ?></div>
-      </div>
+    <div class="stat-card stat-card--today">
+      <div class="stat-label">Today</div>
+      <div id="statToday" class="stat-value"><?= number_format((int) $activeStageStats['today']) ?></div>
     </div>
   </div>
   <div class="col-6 col-lg-3">
-    <div class="card shadow-sm border-0 h-100">
-      <div class="card-body">
-        <div class="text-muted small">Last 7 Days</div>
-        <div id="statLast7Days" class="fs-4 fw-semibold mt-1"><?= number_format($activeStageStats['last_7_days']) ?></div>
-      </div>
+    <div class="stat-card stat-card--week">
+      <div class="stat-label">Last 7 Days</div>
+      <div id="statLast7Days" class="stat-value"><?= number_format((int) $activeStageStats['last_7_days']) ?></div>
     </div>
   </div>
   <div class="col-6 col-lg-3">
-    <div class="card shadow-sm border-0 h-100">
-      <div class="card-body">
-        <div class="text-muted small">This Month</div>
-        <div id="statThisMonth" class="fs-4 fw-semibold mt-1"><?= number_format($activeStageStats['this_month']) ?></div>
-      </div>
+    <div class="stat-card stat-card--month">
+      <div class="stat-label">This Month</div>
+      <div id="statThisMonth" class="stat-value"><?= number_format((int) $activeStageStats['this_month']) ?></div>
     </div>
   </div>
 </div>
 
-<div class="card shadow-sm border-0">
-  <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+<div class="panel-card">
+  <div class="panel-card-header">
     <h2 id="stageTableHeading" class="h6 mb-0">
       <?= htmlspecialchars($stageLabels[$selectedStage], ENT_QUOTES, 'UTF-8') ?>
       (<?= htmlspecialchars(strtoupper($selectedPeriod), ENT_QUOTES, 'UTF-8') ?>)
     </h2>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Switch funnel stage">
-      <a href="home.php?stage=joined&amp;period=<?= urlencode($selectedPeriod) ?>" class="btn <?= $selectedStage === 'joined' ? 'btn-dark' : 'btn-outline-dark' ?>">Joined</a>
-      <a href="home.php?stage=registered&amp;period=<?= urlencode($selectedPeriod) ?>" class="btn <?= $selectedStage === 'registered' ? 'btn-dark' : 'btn-outline-dark' ?>">Started Registration</a>
-      <a href="home.php?stage=onboarding&amp;period=<?= urlencode($selectedPeriod) ?>" class="btn <?= $selectedStage === 'onboarding' ? 'btn-dark' : 'btn-outline-dark' ?>">On Onboarding Step</a>
-    </div>
+    <span class="stage-badge-indicator is-<?= htmlspecialchars($selectedStage, ENT_QUOTES, 'UTF-8') ?>">
+      Click Edit on any row to modify details
+    </span>
   </div>
-  <div class="card-body">
+  <div class="panel-card-body">
     <div class="table-responsive">
       <table id="membersTable" class="table table-hover align-middle mb-0 w-100">
-        <thead class="table-light">
+        <thead>
           <tr>
             <th>#</th>
             <th>Name</th>
             <th>Email</th>
             <th>Contact</th>
             <th>Date Added</th>
+            <th class="text-end">Action</th>
           </tr>
         </thead>
         <tbody>
           <?php if (!empty($usersList)): ?>
             <?php foreach ($usersList as $member): ?>
               <?php
+                $memberId = (int) $member['id'];
                 $fullName = trim((string) $member['full_name'] . ' ' . (string) $member['last_name']);
               ?>
-              <tr>
-                <td><?= (int) $member['id'] ?></td>
-                <td><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></td>
-                <td><?= htmlspecialchars((string) $member['email'], ENT_QUOTES, 'UTF-8') ?></td>
-                <td><?= htmlspecialchars((string) $member['contact_number'], ENT_QUOTES, 'UTF-8') ?></td>
-                <td><?= htmlspecialchars((string) $member['date_added'], ENT_QUOTES, 'UTF-8') ?></td>
+              <tr data-id="<?= $memberId ?>">
+                <td><?= $memberId ?></td>
+                <td class="col-name"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></td>
+                <td class="col-email"><?= htmlspecialchars((string) $member['email'], ENT_QUOTES, 'UTF-8') ?></td>
+                <td class="col-contact"><?= htmlspecialchars((string) $member['contact_number'], ENT_QUOTES, 'UTF-8') ?></td>
+                <td class="col-date"><?= htmlspecialchars((string) $member['date_added'], ENT_QUOTES, 'UTF-8') ?></td>
+                <td class="col-action text-end">
+                  <button type="button" class="btn btn-sm btn-outline-primary btn-edit-row">Edit</button>
+                </td>
               </tr>
             <?php endforeach; ?>
           <?php endif; ?>
@@ -171,8 +164,28 @@ require_once __DIR__ . '/includes/header.php';
   window.addEventListener('load', function () {
     const stage = <?= json_encode($selectedStage) ?>;
     const period = <?= json_encode($selectedPeriod) ?>;
+    const csrfToken = <?= json_encode($csrfToken) ?>;
     const statusEl = document.getElementById('liveSyncStatus');
     const refreshBtn = document.getElementById('refreshHomeBtn');
+    const tbodyEl = document.querySelector('#membersTable tbody');
+
+    function escapeHtml(value) {
+      const div = document.createElement('div');
+      div.textContent = value ?? '';
+      return div.innerHTML;
+    }
+
+    function formatInt(num) {
+      return Number(num || 0).toLocaleString();
+    }
+
+    function actionButtonsHtml() {
+      return '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-row">Edit</button>';
+    }
+
+    function isAnyRowEditing() {
+      return Boolean(tbodyEl && tbodyEl.querySelector('tr.is-row-editing'));
+    }
 
     let dataTable = null;
     if (window.jQuery && jQuery.fn.DataTable) {
@@ -188,24 +201,25 @@ require_once __DIR__ . '/includes/header.php';
           search: 'Search:'
         },
         columnDefs: [
-          { orderable: true, targets: [1, 2, 3] },
-          { orderable: false, targets: '_all' }
-        ]
+          { orderable: true, targets: [1, 2, 3, 4] },
+          { orderable: false, targets: [0, 5] }
+        ],
+        createdRow: function (row, data) {
+          const idText = String(data[0] ?? '').replace(/<[^>]+>/g, '').trim();
+          if (idText) {
+            row.setAttribute('data-id', idText);
+          }
+          if (row.cells[1]) row.cells[1].classList.add('col-name');
+          if (row.cells[2]) row.cells[2].classList.add('col-email');
+          if (row.cells[3]) row.cells[3].classList.add('col-contact');
+          if (row.cells[4]) row.cells[4].classList.add('col-date');
+          if (row.cells[5]) row.cells[5].classList.add('col-action', 'text-end');
+        }
       });
     }
 
-    function escapeHtml(value) {
-      const div = document.createElement('div');
-      div.textContent = value ?? '';
-      return div.innerHTML;
-    }
-
-    function formatInt(num) {
-      return Number(num || 0).toLocaleString();
-    }
-
     function renderRows(users) {
-      if (!dataTable) return;
+      if (!dataTable || isAnyRowEditing()) return;
 
       const currentSearch = dataTable.search();
       const currentPage = dataTable.page();
@@ -217,7 +231,8 @@ require_once __DIR__ . '/includes/header.php';
           escapeHtml(u.name),
           escapeHtml(u.email),
           escapeHtml(u.contact),
-          escapeHtml(u.date_added)
+          escapeHtml(u.date_added),
+          actionButtonsHtml()
         ]);
         dataTable.rows.add(rowsData);
       }
@@ -230,7 +245,172 @@ require_once __DIR__ . '/includes/header.php';
       }
     }
 
+    function cancelRowEdit(tr) {
+      const orig = tr._editOriginal;
+      if (!orig) return;
+
+      const nameTd = tr.querySelector('.col-name');
+      const emailTd = tr.querySelector('.col-email');
+      const contactTd = tr.querySelector('.col-contact');
+      const actionTd = tr.querySelector('.col-action');
+
+      if (nameTd) nameTd.textContent = orig.name;
+      if (emailTd) emailTd.textContent = orig.email;
+      if (contactTd) contactTd.textContent = orig.contact;
+      if (actionTd) actionTd.innerHTML = actionButtonsHtml();
+
+      tr.classList.remove('is-row-editing');
+      delete tr._editOriginal;
+    }
+
+    function startRowEdit(tr) {
+      if (!tr || tr.classList.contains('is-row-editing')) return;
+
+      // Close any other currently open row edit first
+      const activeRow = tbodyEl.querySelector('tr.is-row-editing');
+      if (activeRow) {
+        cancelRowEdit(activeRow);
+      }
+
+      const nameTd = tr.querySelector('.col-name');
+      const emailTd = tr.querySelector('.col-email');
+      const contactTd = tr.querySelector('.col-contact');
+      const actionTd = tr.querySelector('.col-action');
+      if (!nameTd || !emailTd || !contactTd || !actionTd) return;
+
+      const originalName = nameTd.textContent.trim();
+      const originalEmail = emailTd.textContent.trim();
+      const originalContact = contactTd.textContent.trim();
+
+      tr._editOriginal = {
+        name: originalName,
+        email: originalEmail,
+        contact: originalContact
+      };
+      tr.classList.add('is-row-editing');
+
+      nameTd.innerHTML = '<input type="text" class="row-edit-input input-name" value="' + escapeHtml(originalName) + '">';
+      emailTd.innerHTML = '<input type="email" class="row-edit-input input-email" value="' + escapeHtml(originalEmail) + '">';
+      contactTd.innerHTML = '<input type="text" class="row-edit-input input-contact" value="' + escapeHtml(originalContact) + '">';
+
+      actionTd.innerHTML =
+        '<div class="d-inline-flex gap-1">' +
+        '<button type="button" class="btn btn-sm btn-success btn-save-row">Save</button>' +
+        '<button type="button" class="btn btn-sm btn-secondary btn-cancel-row">Cancel</button>' +
+        '</div>';
+
+      const firstInput = nameTd.querySelector('input');
+      if (firstInput) {
+        firstInput.focus();
+        firstInput.select();
+      }
+    }
+
+    async function saveRowEdit(tr) {
+      if (!tr || !tr.classList.contains('is-row-editing')) return;
+
+      const rowId = Number(tr.getAttribute('data-id') || 0);
+      const nameInput = tr.querySelector('.input-name');
+      const emailInput = tr.querySelector('.input-email');
+      const contactInput = tr.querySelector('.input-contact');
+      const saveBtn = tr.querySelector('.btn-save-row');
+      const cancelBtn = tr.querySelector('.btn-cancel-row');
+
+      if (!rowId || !nameInput || !emailInput || !contactInput) return;
+
+      const nameVal = nameInput.value.trim();
+      const emailVal = emailInput.value.trim();
+      const contactVal = contactInput.value.trim();
+
+      if (saveBtn) saveBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
+
+      try {
+        const res = await fetch('api/update_member.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            id: rowId,
+            name: nameVal,
+            email: emailVal,
+            contact: contactVal,
+            csrf_token: csrfToken
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          alert(data.error || 'Could not update row.');
+          if (saveBtn) saveBtn.disabled = false;
+          if (cancelBtn) cancelBtn.disabled = false;
+          return;
+        }
+
+        const nameTd = tr.querySelector('.col-name');
+        const emailTd = tr.querySelector('.col-email');
+        const contactTd = tr.querySelector('.col-contact');
+        const actionTd = tr.querySelector('.col-action');
+
+        if (nameTd) nameTd.textContent = data.name;
+        if (emailTd) emailTd.textContent = data.email;
+        if (contactTd) contactTd.textContent = data.contact;
+        if (actionTd) actionTd.innerHTML = actionButtonsHtml();
+
+        tr.classList.remove('is-row-editing');
+        delete tr._editOriginal;
+
+        if (dataTable) {
+          const rowIndex = dataTable.row(tr).index();
+          if (rowIndex !== undefined) {
+            const currentRowData = dataTable.row(rowIndex).data();
+            currentRowData[1] = escapeHtml(data.name);
+            currentRowData[2] = escapeHtml(data.email);
+            currentRowData[3] = escapeHtml(data.contact);
+            dataTable.row(rowIndex).data(currentRowData).invalidate().draw(false);
+          }
+        }
+
+        tr.classList.add('is-row-saved');
+        setTimeout(() => tr.classList.remove('is-row-saved'), 1200);
+      } catch (err) {
+        alert('Network error while saving row.');
+        if (saveBtn) saveBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+      }
+    }
+
+    if (tbodyEl) {
+      tbodyEl.addEventListener('click', function (e) {
+        const tr = e.target.closest('tr');
+        if (!tr) return;
+
+        if (e.target.closest('.btn-edit-row')) {
+          startRowEdit(tr);
+        } else if (e.target.closest('.btn-save-row')) {
+          saveRowEdit(tr);
+        } else if (e.target.closest('.btn-cancel-row')) {
+          cancelRowEdit(tr);
+        }
+      });
+
+      tbodyEl.addEventListener('keydown', function (e) {
+        const tr = e.target.closest('tr.is-row-editing');
+        if (!tr) return;
+
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveRowEdit(tr);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelRowEdit(tr);
+        }
+      });
+    }
+
     async function refreshHomeData() {
+      if (isAnyRowEditing()) return;
+
       try {
         const url = 'api/home_data.php?stage=' + encodeURIComponent(stage) + '&period=' + encodeURIComponent(period);
         const res = await fetch(url, { credentials: 'same-origin' });
@@ -254,10 +434,12 @@ require_once __DIR__ . '/includes/header.php';
 
         if (statusEl) {
           statusEl.textContent = 'Updated at ' + data.fetched_at;
+          statusEl.classList.remove('is-paused');
         }
       } catch (err) {
         if (statusEl) {
           statusEl.textContent = 'Live sync paused (offline)';
+          statusEl.classList.add('is-paused');
         }
       }
     }

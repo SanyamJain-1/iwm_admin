@@ -1,30 +1,25 @@
 <?php
 declare(strict_types=1);
 
+header('Content-Type: application/json; charset=utf-8');
+
 require_once __DIR__ . '/../includes/auth.php';
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-if (empty($_SESSION['user_id'])) {
-    http_response_code(401);
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode(['error' => 'Unauthorized']);
-    exit;
-}
+require_login();
+require_super_user();
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/user_stats.php';
 
 $allowedStages = ['joined', 'registered', 'onboarding'];
-$selectedStage = $_GET['stage'] ?? 'joined';
-if (!in_array($selectedStage, $allowedStages, true)) {
-    $selectedStage = 'joined';
+$stage = $_GET['stage'] ?? 'joined';
+if (!in_array($stage, $allowedStages, true)) {
+    $stage = 'joined';
 }
 
 $allowedPeriods = ['all', 'today', '7d', 'month'];
-$selectedPeriod = $_GET['period'] ?? 'all';
-if (!in_array($selectedPeriod, $allowedPeriods, true)) {
-    $selectedPeriod = 'all';
+$period = $_GET['period'] ?? 'all';
+if (!in_array($period, $allowedPeriods, true)) {
+    $period = 'all';
 }
 
 $stageLabels = [
@@ -33,31 +28,32 @@ $stageLabels = [
     'onboarding' => 'On Onboarding Step',
 ];
 
-$stageTotals = get_funnel_stage_stats($pdo);
-$activeStageStats = get_stage_period_stats($pdo, $selectedStage);
-$usersList = get_recent_users_by_stage($pdo, $selectedStage, $selectedPeriod);
+try {
+    $stageTotals = get_funnel_stage_stats($pdo);
+    $periodStats = get_stage_period_stats($pdo, $stage);
+    $rawUsers = get_recent_users_by_stage($pdo, $stage, $period);
 
-$rows = [];
-foreach ($usersList as $member) {
-    $fullName = trim((string) ($member['full_name'] ?? '') . ' ' . (string) ($member['last_name'] ?? ''));
-    $rows[] = [
-        'id'           => (int) $member['id'],
-        'name'         => $fullName,
-        'email'        => (string) ($member['email'] ?? ''),
-        'contact'      => (string) ($member['contact_number'] ?? ''),
-        'date_added'   => (string) ($member['date_added'] ?? ''),
-    ];
+    $users = array_map(static function (array $row): array {
+        $fullName = trim((string) ($row['full_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''));
+        return [
+            'id'         => (int) ($row['id'] ?? 0),
+            'name'       => $fullName,
+            'email'      => (string) ($row['email'] ?? ''),
+            'contact'    => (string) ($row['contact_number'] ?? ''),
+            'date_added' => (string) ($row['date_added'] ?? ''),
+        ];
+    }, $rawUsers);
+
+    echo json_encode([
+        'stage'        => $stage,
+        'stage_label'  => $stageLabels[$stage],
+        'period'       => $period,
+        'stage_totals' => $stageTotals,
+        'period_stats' => $periodStats,
+        'users'        => $users,
+        'fetched_at'   => date('h:i:s A'),
+    ]);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['error' => 'Failed to fetch home records']);
 }
-
-header('Content-Type: application/json; charset=UTF-8');
-header('Cache-Control: no-store');
-
-echo json_encode([
-    'stage'         => $selectedStage,
-    'period'        => $selectedPeriod,
-    'stage_label'   => $stageLabels[$selectedStage],
-    'stage_totals'  => $stageTotals,
-    'period_stats'  => $activeStageStats,
-    'users'         => $rows,
-    'fetched_at'    => date('Y-m-d H:i:s'),
-], JSON_UNESCAPED_UNICODE);
